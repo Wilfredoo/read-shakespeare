@@ -59,10 +59,20 @@ class BookLibraryScreen extends StatelessWidget {
                   subtitle: Text(fileName),
                   onTap: () {
                     bookProvider.setCurrentBook(bookPath);
+                    final initialEpubCfi = bookProvider.getReadingPosition(
+                      bookPath,
+                    );
+                    final initialParagraphIndex = bookProvider
+                        .getReadingPositionIndex(bookPath);
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => ReadingScreen(bookPath: bookPath),
+                        builder:
+                            (context) => ReadingScreen(
+                              bookPath: bookPath,
+                              initialEpubCfi: initialEpubCfi,
+                              initialParagraphIndex: initialParagraphIndex,
+                            ),
                       ),
                     );
                   },
@@ -91,7 +101,7 @@ class BookLibraryScreen extends StatelessWidget {
       );
 
       if (result != null && result.files.single.path != null) {
-        bookProvider.addBook(result.files.single.path!);
+        await bookProvider.addBook(result.files.single.path!);
       }
     } catch (e) {
       if (context.mounted) {
