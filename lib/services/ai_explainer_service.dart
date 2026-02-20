@@ -42,7 +42,7 @@ class AiExplainerService {
                   {
                     'type': 'input_text',
                     'text':
-                        'You explain Shakespeare in plain modern English. Be concise, accurate, and include only what is needed to understand the line.',
+                        'You explain Shakespeare in plain modern English. Return only the final explanation in 2-3 short sentences. Do not show reasoning steps, internal thoughts, analysis sections, or chain-of-thought.',
                   },
                 ],
               },
@@ -70,7 +70,7 @@ class AiExplainerService {
       throw const AiExplainerException('No explanation returned from AI.');
     }
 
-    return output.trim();
+    return _sanitizeExplanation(output);
   }
 
   String _extractErrorMessage(String raw) {
@@ -131,6 +131,53 @@ class AiExplainerService {
       return null;
     }
     return buffer.toString();
+  }
+
+  String _sanitizeExplanation(String raw) {
+    var text = raw;
+
+    text = text.replaceAll(
+      RegExp(r'<think>[\s\S]*?</think>', dotAll: true),
+      '',
+    );
+    text = text.replaceAll(RegExp(r'```[\s\S]*?```', dotAll: true), '');
+
+    final finalAnswerMatch = RegExp(
+      r'(?:final answer|answer)\s*:\s*([\s\S]+)$',
+      caseSensitive: false,
+    ).firstMatch(text);
+    if (finalAnswerMatch != null) {
+      text = finalAnswerMatch.group(1) ?? text;
+    }
+
+    text = text
+        .split('\n')
+        .where((line) {
+          final l = line.trim().toLowerCase();
+          return !(l.startsWith('reasoning:') ||
+              l.startsWith('analysis:') ||
+              l.startsWith('thought process:') ||
+              l.startsWith('chain of thought:'));
+        })
+        .join(' ');
+
+    text = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    final sentences =
+        text
+            .split(RegExp(r'(?<=[.!?])\s+'))
+            .where((s) => s.trim().isNotEmpty)
+            .toList();
+
+    if (sentences.isEmpty) {
+      return text;
+    }
+
+    final brief = sentences.take(3).join(' ').trim();
+    if (brief.length <= 420) {
+      return brief;
+    }
+    return '${brief.substring(0, 420).trim()}...';
   }
 }
 
