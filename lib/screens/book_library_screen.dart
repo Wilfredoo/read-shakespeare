@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../providers/book_provider.dart';
@@ -57,7 +58,44 @@ class BookLibraryScreen extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(fileName),
-                  onTap: () {
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Remove from library',
+                    onPressed: () => bookProvider.removeBook(bookPath),
+                  ),
+                  onTap: () async {
+                    final exists = await File(bookPath).exists();
+                    if (!exists) {
+                      if (!context.mounted) {
+                        return;
+                      }
+                      final remove = await showDialog<bool>(
+                        context: context,
+                        builder:
+                            (context) => AlertDialog(
+                              title: const Text('Book file not found'),
+                              content: Text(
+                                'This file no longer exists:\n$fileName\n\nRemove it from library?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed:
+                                      () => Navigator.pop(context, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Remove'),
+                                ),
+                              ],
+                            ),
+                      );
+                      if (remove == true) {
+                        await bookProvider.removeBook(bookPath);
+                      }
+                      return;
+                    }
+
                     bookProvider.setCurrentBook(bookPath);
                     final initialEpubCfi = bookProvider.getReadingPosition(
                       bookPath,

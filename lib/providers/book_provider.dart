@@ -32,6 +32,17 @@ class BookProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> removeBook(String path) async {
+    _bookPaths.remove(path);
+    _readingPositions.remove(path);
+    _readingPositionIndexes.remove(path);
+    if (_currentBookPath == path) {
+      _currentBookPath = null;
+    }
+    await Future.wait([_saveBooks(), _saveReadingPositions()]);
+    notifyListeners();
+  }
+
   void setCurrentBook(String path) {
     _currentBookPath = path;
     notifyListeners();
