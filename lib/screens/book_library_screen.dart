@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../providers/book_provider.dart';
 import 'reading_screen.dart';
+import 'settings_screen.dart';
 
 class BookLibraryScreen extends StatelessWidget {
   const BookLibraryScreen({super.key});
+
+  static final Uri _privacyPolicyUri = Uri.parse(
+    'https://wilfredocasas.com/read-shakespeare-privacy-policy',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -14,6 +20,23 @@ class BookLibraryScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Read Shakespeare'),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Privacy Policy',
+            icon: const Icon(Icons.privacy_tip_outlined),
+            onPressed: () => _openPrivacyPolicy(context),
+          ),
+        ],
       ),
       body: Consumer<BookProvider>(
         builder: (context, bookProvider, child) {
@@ -96,6 +119,38 @@ class BookLibraryScreen extends StatelessWidget {
                       return;
                     }
 
+                    final isValidEpub = await _isValidEpubFile(bookPath);
+                    if (!isValidEpub) {
+                      if (!context.mounted) {
+                        return;
+                      }
+                      final remove = await showDialog<bool>(
+                        context: context,
+                        builder:
+                            (context) => AlertDialog(
+                              title: const Text('Invalid EPUB file'),
+                              content: Text(
+                                'This file appears corrupted or not an EPUB:\n$fileName\n\nRemove it from library and re-download?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed:
+                                      () => Navigator.pop(context, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('Remove'),
+                                ),
+                              ],
+                            ),
+                      );
+                      if (remove == true) {
+                        await bookProvider.removeBook(bookPath);
+                      }
+                      return;
+                    }
+
                     bookProvider.setCurrentBook(bookPath);
                     final initialEpubCfi = bookProvider.getReadingPosition(
                       bookPath,
@@ -127,6 +182,18 @@ class BookLibraryScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _openPrivacyPolicy(BuildContext context) async {
+    final opened = await launchUrl(
+      _privacyPolicyUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open Privacy Policy link.')),
+      );
+    }
+  }
+
   Future<void> _pickBook(BuildContext context) async {
     final bookProvider = Provider.of<BookProvider>(context, listen: false);
 
@@ -139,7 +206,12 @@ class BookLibraryScreen extends StatelessWidget {
       );
 
       if (result != null && result.files.single.path != null) {
-        await bookProvider.addBook(result.files.single.path!);
+        final selectedPath = result.files.single.path!;
+        final isValid = await _isValidEpubFile(selectedPath);
+        if (!isValid) {
+          throw Exception('Selected file is not a valid EPUB.');
+        }
+        await bookProvider.addBook(selectedPath);
       }
     } catch (e) {
       if (context.mounted) {
@@ -149,6 +221,25 @@ class BookLibraryScreen extends StatelessWidget {
       }
     } finally {
       bookProvider.setLoading(false);
+    }
+  }
+
+  Future<bool> _isValidEpubFile(String path) async {
+    try {
+      final file = File(path);
+      if (!await file.exists()) {
+        return false;
+      }
+      final bytes = await file.openRead(0, 4).first;
+      if (bytes.length < 4) {
+        return false;
+      }
+      return bytes[0] == 0x50 &&
+          bytes[1] == 0x4b &&
+          bytes[2] == 0x03 &&
+          bytes[3] == 0x04;
+    } catch (_) {
+      return false;
     }
   }
 }

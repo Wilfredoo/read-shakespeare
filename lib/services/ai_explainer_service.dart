@@ -6,24 +6,23 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AiExplainerService {
-  static const _apiKey = String.fromEnvironment('OPENAI_API_KEY');
-  static const _model = String.fromEnvironment(
-    'OPENAI_MODEL',
-    defaultValue: 'gpt-4o-mini',
-  );
-  static const _baseUrl = String.fromEnvironment(
-    'OPENAI_BASE_URL',
-    defaultValue: 'https://api.openai.com/v1',
-  );
   static const _explanationCacheKey = 'ai_explanation_cache_v1';
   static const _maxCacheEntries = 200;
 
   final http.Client _client;
   Map<String, String>? _cachedExplanations;
+  final String apiKey;
+  final String baseUrl;
+  final String model;
 
-  AiExplainerService({http.Client? client}) : _client = client ?? http.Client();
+  AiExplainerService({
+    required this.apiKey,
+    required this.baseUrl,
+    required this.model,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
 
-  bool get isConfigured => _apiKey.isNotEmpty;
+  bool get isConfigured => apiKey.trim().isNotEmpty;
 
   Future<String> explainSentence(
     String sentence, {
@@ -35,7 +34,7 @@ class AiExplainerService {
   }) async {
     if (!isConfigured) {
       throw const AiExplainerException(
-        'Missing OPENAI_API_KEY. Start app with --dart-define=OPENAI_API_KEY=...',
+        'Missing API key. Open Settings to configure AI.',
       );
     }
 
@@ -65,11 +64,11 @@ class AiExplainerService {
             .post(
               Uri.parse('$_baseUrl/responses'),
               headers: {
-                'Authorization': 'Bearer $_apiKey',
+                'Authorization': 'Bearer $apiKey',
                 'Content-Type': 'application/json',
               },
               body: jsonEncode({
-                'model': _model,
+                'model': model,
                 'input': [
                   {
                     'role': 'system',
@@ -255,7 +254,7 @@ class AiExplainerService {
     final before = _cacheContextFragment(beforeContext);
     final after = _cacheContextFragment(afterContext);
     final retrieved = _cacheRetrievedContextFragment(retrievedContext);
-    return '${_model.toLowerCase()}|$title|$chapter|$before|$after|$retrieved|${sentence.toLowerCase()}';
+    return '${model.toLowerCase()}|$title|$chapter|$before|$after|$retrieved|${sentence.toLowerCase()}';
   }
 
   String _clipContext(String? raw) {

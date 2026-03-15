@@ -2,7 +2,7 @@ name: read_shakespeare_app
 description: "AI-powered reading assistant for difficult texts like Shakespeare."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.7.2
@@ -32,6 +32,9 @@ dependencies:
   
   # Shared preferences for settings
   shared_preferences: ^2.2.3
+
+  # Open external privacy policy URL
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:

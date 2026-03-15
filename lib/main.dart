@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'screens/book_library_screen.dart';
+import 'screens/classics_catalog_screen.dart';
+import 'providers/ai_config.dart';
 import 'providers/book_provider.dart';
 
 void main() {
@@ -12,8 +14,11 @@ class ReadShakespeareApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (context) => BookProvider(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (context) => BookProvider()),
+        ChangeNotifierProvider(create: (context) => AiConfig()),
+      ],
       child: MaterialApp(
         title: 'Read Shakespeare',
         theme: ThemeData(
@@ -35,7 +40,37 @@ class ReadShakespeareApp extends StatelessWidget {
             ),
           ),
         ),
-        home: const BookLibraryScreen(),
+        home: const HomeScreen(),
+      ),
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _currentTab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final screens = const [BookLibraryScreen(), ClassicsCatalogScreen()];
+    return Scaffold(
+      body: IndexedStack(index: _currentTab, children: screens),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentTab,
+        onDestinationSelected: (index) => setState(() => _currentTab = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.library_books),
+            label: 'Library',
+          ),
+          NavigationDestination(icon: Icon(Icons.menu_book), label: 'Classics'),
+        ],
       ),
     );
   }

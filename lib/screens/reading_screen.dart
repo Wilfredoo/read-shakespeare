@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:epub_view/epub_view.dart';
 import 'package:provider/provider.dart';
 
+import '../providers/ai_config.dart';
 import '../providers/book_provider.dart';
 import '../services/ai_explainer_service.dart';
+import 'settings_screen.dart';
 
 class ReadingScreen extends StatefulWidget {
   final String bookPath;
@@ -27,7 +29,6 @@ class ReadingScreen extends StatefulWidget {
 }
 
 class _ReadingScreenState extends State<ReadingScreen> {
-  final AiExplainerService _aiExplainerService = AiExplainerService();
   final int _pageCharLimit = 1700;
 
   PageController? _pageController;
@@ -72,6 +73,16 @@ class _ReadingScreenState extends State<ReadingScreen> {
             icon: const Icon(Icons.auto_awesome),
             tooltip: 'Explain selected text',
             onPressed: () => _showExplainDialog(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Settings',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+              );
+            },
           ),
         ],
       ),
@@ -264,7 +275,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   List<String> _splitTextIntoPages(String text, int targetChars) {
     final paragraphs =
         text
-            .split(RegExp(r'\n{2,}'))
+            .split(RegExp(r'\n+'))
             .map((p) => p.trim())
             .where((p) => p.isNotEmpty)
             .toList();
@@ -277,6 +288,15 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final buffer = StringBuffer();
 
     for (final paragraph in paragraphs) {
+      if (paragraph.length > targetChars) {
+        if (buffer.isNotEmpty) {
+          pages.add(buffer.toString().trim());
+          buffer.clear();
+        }
+        pages.addAll(_splitLongParagraph(paragraph, targetChars));
+        continue;
+      }
+
       final projectedLength =
           buffer.isEmpty
               ? paragraph.length
@@ -299,6 +319,59 @@ class _ReadingScreenState extends State<ReadingScreen> {
     }
 
     return pages;
+  }
+
+  List<String> _splitLongParagraph(String paragraph, int targetChars) {
+    final chunks = <String>[];
+    final sentences =
+        paragraph
+            .split(RegExp(r'(?<=[.!?])\s+'))
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+
+    if (sentences.isEmpty) {
+      return _splitHard(paragraph, targetChars);
+    }
+
+    final buffer = StringBuffer();
+    for (final sentence in sentences) {
+      final projected =
+          buffer.isEmpty
+              ? sentence.length
+              : buffer.length + 1 + sentence.length;
+      if (projected > targetChars && buffer.isNotEmpty) {
+        chunks.add(buffer.toString().trim());
+        buffer.clear();
+      }
+      if (sentence.length > targetChars) {
+        if (buffer.isNotEmpty) {
+          chunks.add(buffer.toString().trim());
+          buffer.clear();
+        }
+        chunks.addAll(_splitHard(sentence, targetChars));
+        continue;
+      }
+      if (buffer.isNotEmpty) {
+        buffer.write(' ');
+      }
+      buffer.write(sentence);
+    }
+    if (buffer.isNotEmpty) {
+      chunks.add(buffer.toString().trim());
+    }
+    return chunks;
+  }
+
+  List<String> _splitHard(String text, int targetChars) {
+    final chunks = <String>[];
+    var start = 0;
+    while (start < text.length) {
+      final end = (start + targetChars).clamp(0, text.length);
+      chunks.add(text.substring(start, end).trim());
+      start = end;
+    }
+    return chunks.where((c) => c.isNotEmpty).toList();
   }
 
   String _htmlToPlainText(String html) {
@@ -325,13 +398,23 @@ class _ReadingScreenState extends State<ReadingScreen> {
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>');
 
-    text = const LineSplitter()
-        .convert(text)
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .join('\n');
+    // Many EPUBs include hard-wrapped newlines inside paragraphs. Normalize:
+    // - treat single newlines as spaces
+    // - preserve paragraph breaks as blank lines
+    text = text.replaceAll('\r', '');
+    text = text.replaceAll(RegExp(r'[ \t]+\n'), '\n');
+    text = text.replaceAll(RegExp(r'\n[ \t]+'), '\n');
+    text = text.replaceAll(RegExp(r'\n{3,}'), '\n\n');
 
-    return text.trim();
+    final paragraphs =
+        text
+            .split(RegExp(r'\n{2,}'))
+            .map((p) => p.replaceAll('\n', ' ').trim())
+            .where((p) => p.isNotEmpty)
+            .map((p) => p.replaceAll(RegExp(r'\s+'), ' ').trim())
+            .toList();
+
+    return paragraphs.join('\n\n').trim();
   }
 
   void _schedulePositionSave() {
@@ -351,16 +434,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   }
 
   Future<void> _showExplainDialog(BuildContext context) async {
-    if (!_aiExplainerService.isConfigured) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'AI key missing. Launch with --dart-define=OPENAI_API_KEY=your_key',
-          ),
-        ),
-      );
-      return;
-    }
+    final aiConfig = Provider.of<AiConfig>(context, listen: false);
 
     final clipboardData =
         _selectedReaderText.isEmpty
@@ -409,12 +483,23 @@ class _ReadingScreenState extends State<ReadingScreen> {
               });
 
               try {
+                if (!aiConfig.isConfigured) {
+                  throw const AiExplainerException(
+                    'AI key missing. Open Settings to configure it.',
+                  );
+                }
+
                 final contextWindow = _contextWindowForPage(_currentPageIndex);
                 final retrievedContext = _retrieveRelevantPassages(
                   sentence,
                   currentIndex: _currentPageIndex,
                 );
-                final result = await _aiExplainerService.explainSentence(
+                final aiService = AiExplainerService(
+                  apiKey: aiConfig.apiKey,
+                  baseUrl: aiConfig.baseUrl,
+                  model: aiConfig.model,
+                );
+                final result = await aiService.explainSentence(
                   sentence,
                   bookTitle: _bookTitleFromPath(widget.bookPath),
                   chapterTitle: contextWindow.chapterTitle,
@@ -491,6 +576,18 @@ class _ReadingScreenState extends State<ReadingScreen> {
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('Close'),
+                ),
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SettingsScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text('Settings'),
                 ),
                 FilledButton(
                   onPressed: isLoading ? null : runExplain,
