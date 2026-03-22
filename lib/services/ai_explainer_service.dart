@@ -62,7 +62,7 @@ class AiExplainerService {
       try {
         final response = await _client
             .post(
-              Uri.parse('$_baseUrl/responses'),
+              Uri.parse('$baseUrl/responses'),
               headers: {
                 'Authorization': 'Bearer $apiKey',
                 'Content-Type': 'application/json',
