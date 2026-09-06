@@ -1,0 +1,72 @@
+name: Android Build
+
+# Builds an installable Android APK in the cloud so the app can be tested
+# on a real phone without a local Flutter/Android toolchain.
+#
+# Trigger it manually from the Actions tab ("Run workflow"), or it runs
+# automatically on pushes to main and claude/* branches.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "claude/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-debug.apk \
+             dist/read-shakespeare-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: read-shakespeare-debug-apk
+          path: dist/read-shakespeare-debug.apk
+          if-no-files-found: error
+
+      - name: Publish rolling debug release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-debug
+          name: Android debug build (latest)
+          prerelease: true
+          body: |
+            Latest debug APK for testing on an Android phone.
+
+            Built automatically from `${{ github.ref_name }}`
+            (commit ${{ github.sha }}).
+
+            To install: open this page on your Android phone, download
+            `read-shakespeare-debug.apk`, and tap it. You may need to allow
+            "Install unknown apps" for your browser the first time.
+          files: dist/read-shakespeare-debug.apk
