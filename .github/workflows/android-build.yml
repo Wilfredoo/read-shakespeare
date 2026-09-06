@@ -32,6 +32,9 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          # Pinned to match the project's Gradle 8.10.2 / Dart 3.7.2 setup.
+          # Newer Flutter stable requires Gradle >= 8.14.0.
+          flutter-version: 3.29.3
           channel: stable
           cache: true
 
