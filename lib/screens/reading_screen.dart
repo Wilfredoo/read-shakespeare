@@ -498,6 +498,11 @@ class _ReadingScreenState extends State<ReadingScreen> {
                   apiKey: aiConfig.apiKey,
                   baseUrl: aiConfig.baseUrl,
                   model: aiConfig.model,
+                  systemPrompt: aiConfig.systemPrompt,
+                  temperature: aiConfig.temperature,
+                  maxTokens: aiConfig.maxTokens,
+                  topP: aiConfig.topP,
+                  tuningSignature: aiConfig.tuningSignature,
                 );
                 final result = await aiService.explainSentence(
                   sentence,

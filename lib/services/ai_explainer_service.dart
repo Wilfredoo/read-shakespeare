@@ -14,11 +14,24 @@ class AiExplainerService {
   final String apiKey;
   final String baseUrl;
   final String model;
+  final String systemPrompt;
+  final double temperature;
+  final int maxTokens;
+  final double topP;
+
+  /// A short signature of the prompt/parameters. Included in the cache key so
+  /// changing settings yields fresh explanations instead of cached ones.
+  final String tuningSignature;
 
   AiExplainerService({
     required this.apiKey,
     required this.baseUrl,
     required this.model,
+    required this.systemPrompt,
+    required this.temperature,
+    required this.maxTokens,
+    required this.topP,
+    this.tuningSignature = '',
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -62,39 +75,40 @@ class AiExplainerService {
       try {
         final response = await _client
             .post(
-              Uri.parse('$baseUrl/responses'),
+              Uri.parse('$baseUrl/chat/completions'),
               headers: {
                 'Authorization': 'Bearer $apiKey',
                 'Content-Type': 'application/json',
+                // Optional OpenRouter attribution headers (ignored by other
+                // OpenAI-compatible providers).
+                'HTTP-Referer': 'https://wilfredocasas.com/read-shakespeare',
+                'X-Title': 'Read Shakespeare',
               },
               body: jsonEncode({
                 'model': model,
-                'input': [
+                'temperature': temperature,
+                'max_tokens': maxTokens,
+                'top_p': topP,
+                'messages': [
                   {
                     'role': 'system',
-                    'content': [
-                      {
-                        'type': 'input_text',
-                        'text':
-                            'You explain Shakespeare in plain modern English. Return only the final explanation in 2-3 short sentences. Do not show reasoning steps, internal thoughts, analysis sections, or chain-of-thought.',
-                      },
-                    ],
+                    'content':
+                        systemPrompt.trim().isEmpty
+                            ? 'You are a reading assistant. Explain the '
+                                'selected passage in plain, modern English in '
+                                '2-3 short sentences.'
+                            : systemPrompt.trim(),
                   },
                   {
                     'role': 'user',
-                    'content': [
-                      {
-                        'type': 'input_text',
-                        'text': _buildUserPrompt(
-                          sentence: normalizedSentence,
-                          bookTitle: bookTitle,
-                          chapterTitle: chapterTitle,
-                          beforeContext: beforeContext,
-                          afterContext: afterContext,
-                          retrievedContext: retrievedContext,
-                        ),
-                      },
-                    ],
+                    'content': _buildUserPrompt(
+                      sentence: normalizedSentence,
+                      bookTitle: bookTitle,
+                      chapterTitle: chapterTitle,
+                      beforeContext: beforeContext,
+                      afterContext: afterContext,
+                      retrievedContext: retrievedContext,
+                    ),
                   },
                 ],
               }),
@@ -254,7 +268,7 @@ class AiExplainerService {
     final before = _cacheContextFragment(beforeContext);
     final after = _cacheContextFragment(afterContext);
     final retrieved = _cacheRetrievedContextFragment(retrievedContext);
-    return '${model.toLowerCase()}|$title|$chapter|$before|$after|$retrieved|${sentence.toLowerCase()}';
+    return '$tuningSignature|$title|$chapter|$before|$after|$retrieved|${sentence.toLowerCase()}';
   }
 
   String _clipContext(String? raw) {
@@ -347,6 +361,38 @@ class AiExplainerService {
       return null;
     }
 
+    // Chat Completions format (OpenRouter / OpenAI-compatible): the primary
+    // path for this app.
+    final choices = responseBody['choices'];
+    if (choices is List && choices.isNotEmpty) {
+      final first = choices.first;
+      if (first is Map<String, dynamic>) {
+        final message = first['message'];
+        if (message is Map<String, dynamic>) {
+          final content = message['content'];
+          if (content is String && content.trim().isNotEmpty) {
+            return content;
+          }
+          // Some providers return content as a list of parts.
+          if (content is List) {
+            final buffer = StringBuffer();
+            for (final part in content) {
+              if (part is Map<String, dynamic>) {
+                final text = part['text'];
+                if (text is String && text.isNotEmpty) {
+                  buffer.write(text);
+                }
+              }
+            }
+            if (buffer.isNotEmpty) {
+              return buffer.toString();
+            }
+          }
+        }
+      }
+    }
+
+    // Backward-compatible fallbacks for the Responses API format.
     final outputText = responseBody['output_text'];
     if (outputText is String && outputText.isNotEmpty) {
       return outputText;

@@ -2,7 +2,7 @@ name: read_shakespeare_app
 description: "AI-powered reading assistant for difficult texts like Shakespeare."
 publish_to: 'none'
 
-version: 1.0.0+2
+version: 1.0.1+3
 
 environment:
   sdk: ^3.7.2
