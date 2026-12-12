@@ -1,0 +1,65 @@
+name: Web Build & Deploy
+
+# Builds the Flutter web app and publishes it to GitHub Pages so it can be
+# opened (and "Add to Home Screen"-installed) on an iPad or any browser.
+#
+# After the first successful run, the site is served at:
+#   https://wilfredoo.github.io/read-shakespeare/
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "claude/**"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent deployment.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # Pinned to match the project's toolchain (Dart 3.7.2).
+          flutter-version: 3.29.3
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build web (PWA)
+        # base-href must match the GitHub Pages sub-path for this project.
+        run: flutter build web --release --base-href /read-shakespeare/
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          # Enable GitHub Pages (source: GitHub Actions) automatically on the
+          # first run, so no manual repo-settings step is needed.
+          enablement: true
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

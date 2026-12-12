@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'dart:io';
 import 'package:provider/provider.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../providers/book_provider.dart';
+import '../services/epub_store.dart';
 import 'reading_screen.dart';
 import 'settings_screen.dart';
 
@@ -70,7 +69,9 @@ class BookLibraryScreen extends StatelessWidget {
             itemCount: bookProvider.bookPaths.length,
             itemBuilder: (context, index) {
               final bookPath = bookProvider.bookPaths[index];
-              final fileName = bookPath.split('/').last;
+              // Strip the on-disk directory (mobile) or the in-memory prefix
+              // like "mem:3:" (web) to get a friendly file name.
+              final fileName = bookPath.split('/').last.split(':').last;
 
               return Card(
                 margin: const EdgeInsets.only(bottom: 12),
@@ -87,7 +88,7 @@ class BookLibraryScreen extends StatelessWidget {
                     onPressed: () => bookProvider.removeBook(bookPath),
                   ),
                   onTap: () async {
-                    final exists = await File(bookPath).exists();
+                    final exists = await bookExists(bookPath);
                     if (!exists) {
                       if (!context.mounted) {
                         return;
@@ -96,41 +97,9 @@ class BookLibraryScreen extends StatelessWidget {
                         context: context,
                         builder:
                             (context) => AlertDialog(
-                              title: const Text('Book file not found'),
+                              title: const Text('Book not available'),
                               content: Text(
-                                'This file no longer exists:\n$fileName\n\nRemove it from library?',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed:
-                                      () => Navigator.pop(context, false),
-                                  child: const Text('Cancel'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(context, true),
-                                  child: const Text('Remove'),
-                                ),
-                              ],
-                            ),
-                      );
-                      if (remove == true) {
-                        await bookProvider.removeBook(bookPath);
-                      }
-                      return;
-                    }
-
-                    final isValidEpub = await _isValidEpubFile(bookPath);
-                    if (!isValidEpub) {
-                      if (!context.mounted) {
-                        return;
-                      }
-                      final remove = await showDialog<bool>(
-                        context: context,
-                        builder:
-                            (context) => AlertDialog(
-                              title: const Text('Invalid EPUB file'),
-                              content: Text(
-                                'This file appears corrupted or not an EPUB:\n$fileName\n\nRemove it from library and re-download?',
+                                'This book is not available anymore:\n$fileName\n\nRemove it from library?',
                               ),
                               actions: [
                                 TextButton(
@@ -200,18 +169,9 @@ class BookLibraryScreen extends StatelessWidget {
     try {
       bookProvider.setLoading(true);
 
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['epub'],
-      );
-
-      if (result != null && result.files.single.path != null) {
-        final selectedPath = result.files.single.path!;
-        final isValid = await _isValidEpubFile(selectedPath);
-        if (!isValid) {
-          throw Exception('Selected file is not a valid EPUB.');
-        }
-        await bookProvider.addBook(selectedPath);
+      final picked = await pickEpub();
+      if (picked != null) {
+        await bookProvider.addBook(picked.key);
       }
     } catch (e) {
       if (context.mounted) {
@@ -221,25 +181,6 @@ class BookLibraryScreen extends StatelessWidget {
       }
     } finally {
       bookProvider.setLoading(false);
-    }
-  }
-
-  Future<bool> _isValidEpubFile(String path) async {
-    try {
-      final file = File(path);
-      if (!await file.exists()) {
-        return false;
-      }
-      final bytes = await file.openRead(0, 4).first;
-      if (bytes.length < 4) {
-        return false;
-      }
-      return bytes[0] == 0x50 &&
-          bytes[1] == 0x4b &&
-          bytes[2] == 0x03 &&
-          bytes[3] == 0x04;
-    } catch (_) {
-      return false;
     }
   }
 }

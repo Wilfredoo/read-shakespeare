@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -146,17 +145,17 @@ class AiExplainerService {
           );
         }
         await Future.delayed(Duration(milliseconds: 500 * attempt));
-      } on SocketException {
+      } on AiExplainerException {
+        // A real API/content error (e.g. 4xx, empty output) — do not retry.
+        rethrow;
+      } catch (_) {
+        // Network-level errors differ by platform (SocketException on mobile,
+        // ClientException on web). Treat any other error as a transient
+        // network failure and retry.
         if (attempt == maxAttempts) {
           throw const AiExplainerException(
-            'No internet connection. Check your network and try again.',
-          );
-        }
-        await Future.delayed(Duration(milliseconds: 500 * attempt));
-      } on http.ClientException {
-        if (attempt == maxAttempts) {
-          throw const AiExplainerException(
-            'Network error while contacting AI. Please try again.',
+            'Network error while contacting AI. Check your connection and try '
+            'again.',
           );
         }
         await Future.delayed(Duration(milliseconds: 500 * attempt));

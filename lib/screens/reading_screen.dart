@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../providers/ai_config.dart';
 import '../providers/book_provider.dart';
 import '../services/ai_explainer_service.dart';
+import '../services/epub_store.dart';
 import 'settings_screen.dart';
 
 class ReadingScreen extends StatefulWidget {
@@ -214,7 +214,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
 
   Future<void> _loadBookPages() async {
     try {
-      final bytes = await File(widget.bookPath).readAsBytes();
+      final bytes = await loadEpubBytes(widget.bookPath);
       final book = await EpubReader.readBook(bytes);
       final pages = _buildPagesFromBook(book);
       if (!mounted) {
