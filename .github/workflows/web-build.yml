@@ -50,6 +50,10 @@ jobs:
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # Auto-enable Pages (Source: GitHub Actions) on first run. This works
+          # once the repository is public.
+          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
