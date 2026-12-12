@@ -54,6 +54,4 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # To add assets to your application, add an assets section, like this:
-  assets:
-    - assets/books/
+  # No bundled assets: books are added at runtime (file picker / download).
